@@ -17,6 +17,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.health",
+    "apps.accounts.apps.AccountsConfig",
+"apps.clinics.apps.ClinicsConfig",
 ]
 
 MIDDLEWARE = [
@@ -59,7 +61,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+AUTH_USER_MODEL = "accounts.User"
+TIME_ZONE = "Asia/Dhaka"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
