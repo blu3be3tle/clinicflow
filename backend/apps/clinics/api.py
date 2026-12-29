@@ -142,14 +142,27 @@ class QueueViewSet(viewsets.GenericViewSet):
         return Response(self.get_serializer(entry).data)
 
     def partial_update(self, request, pk=None):
-        entry = get_object_or_404(self.get_queryset(), pk=pk)
-        allowed = {QueueEntry.Status.CALLED, QueueEntry.Status.IN_CONSULTATION, QueueEntry.Status.COMPLETED, QueueEntry.Status.SKIPPED}
         new_status = request.data.get("status")
-        if new_status not in allowed:
-            return Response({"status": "Use CALLED, IN_CONSULTATION, COMPLETED, or SKIPPED."}, status=status.HTTP_400_BAD_REQUEST)
         if request.user.role == request.user.Role.PATIENT or (request.user.role not in (request.user.Role.ADMIN, request.user.Role.RECEPTIONIST, request.user.Role.DOCTOR) and not request.user.is_superuser):
             raise PermissionDenied("You cannot update queue status.")
-        entry.status = new_status
-        entry.save(update_fields=["status", "updated_at"])
+        valid_statuses = set(QueueEntry.Status.values)
+        if new_status not in valid_statuses:
+            return Response({"status": "Choose a valid queue status."}, status=status.HTTP_400_BAD_REQUEST)
+        transitions = {
+            QueueEntry.Status.WAITING: {QueueEntry.Status.CALLED, QueueEntry.Status.SKIPPED},
+            QueueEntry.Status.CALLED: {QueueEntry.Status.IN_CONSULTATION, QueueEntry.Status.SKIPPED},
+            QueueEntry.Status.IN_CONSULTATION: {QueueEntry.Status.COMPLETED},
+            QueueEntry.Status.COMPLETED: set(),
+            QueueEntry.Status.SKIPPED: set(),
+        }
+        with transaction.atomic():
+            entry = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+            if new_status not in transitions[entry.status]:
+                return Response(
+                    {"status": f"Cannot transition queue status from {entry.status} to {new_status}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            entry.status = new_status
+            entry.save(update_fields=["status", "updated_at"])
         return Response(self.get_serializer(entry).data)
 
