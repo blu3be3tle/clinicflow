@@ -53,3 +53,16 @@ ClinicFlow is a full-stack foundation for a healthcare operations assessment. It
 - PostgreSQL status: `docker compose ps`
 
 The development settings are selected by default. For deployment, set `DJANGO_SETTINGS_MODULE=config.settings.production`, provide a secure `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and production `DATABASE_URL`, and serve behind HTTPS. Do not commit `.env` files or production secrets.
+
+## Appointment API
+
+All appointment endpoints require an authenticated account. Patient accounts need a linked `Patient` profile. Patients can see and cancel only their own appointments; administrators can list appointments across patients. Authentication uses DRF's configured session/basic authentication.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/slots/` | List available slots. Optional `branch`, `doctor`, and `date=YYYY-MM-DD` filters. |
+| `POST` | `/api/appointments/` | Book a slot using `{"slot": 1, "reason": "Consultation"}`. |
+| `GET` | `/api/appointments/` | List appointments accessible to the signed-in user. |
+| `POST` | `/api/appointments/{id}/cancel/` | Cancel a booked appointment. |
+
+Booking locks the slot row in a transaction and PostgreSQL enforces a conditional unique constraint on active bookings. Cancelled appointments remain in history and release the slot for rebooking. Slot timestamps are timezone-aware and use the configured Django timezone.
