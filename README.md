@@ -18,7 +18,7 @@ ClinicFlow is a full-stack foundation for a healthcare operations assessment. It
    docker compose ps
    ```
 
-2. Create the backend environment, install packages, and apply migrations:
+2. Create the backend environment, install packages, apply migrations, and seed demo data:
 
    ```sh
    python3 -m venv backend/.venv
@@ -29,6 +29,7 @@ ClinicFlow is a full-stack foundation for a healthcare operations assessment. It
    set +a
    cd backend
    python manage.py migrate
+   python manage.py seed_demo
    python manage.py runserver
    ```
 
@@ -46,11 +47,14 @@ ClinicFlow is a full-stack foundation for a healthcare operations assessment. It
 
 ## Useful commands
 
-- Backend checks: `cd backend && python manage.py check`
-- Backend migrations: `cd backend && python manage.py migrate`
-- Frontend lint: `cd frontend && npm run lint`
-- Frontend production build: `cd frontend && npm run build`
+- Backend checks: `python manage.py check`
+- Migration drift check: `python manage.py makemigrations --check --dry-run`
+- Backend tests: `python manage.py test apps.accounts apps.clinics`
+- Frontend lint: `npm run lint` (from `frontend/`)
+- Frontend production build: `npm run build` (from `frontend/`)
 - PostgreSQL status: `docker compose ps`
+
+Environment values are read from the repository root `.env` file by the setup commands above. The frontend proxy defaults to `http://127.0.0.1:8000`; override it with `CLINICFLOW_API_URL` when starting the frontend.
 
 The development settings are selected by default. For deployment, set `DJANGO_SETTINGS_MODULE=config.settings.production`, provide a secure `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and production `DATABASE_URL`, and serve behind HTTPS. Do not commit `.env` files or production secrets.
 
@@ -61,11 +65,13 @@ All appointment endpoints require an authenticated account. Patient accounts nee
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/slots/` | List available slots. Optional `branch`, `doctor`, and `date=YYYY-MM-DD` filters. |
-| `POST` | `/api/appointments/` | Book a slot using `{"slot": 1, "reason": "Consultation"}`. |
+| `POST` | `/api/appointments/` | Patient booking: `{"slot": 1, "reason": "Consultation"}`. Admin/receptionist booking also requires `patient` and `branch` IDs. |
 | `GET` | `/api/appointments/` | List appointments accessible to the signed-in user. |
 | `POST` | `/api/appointments/{id}/cancel/` | Cancel a booked appointment. |
 
 Booking locks the slot row in a transaction and PostgreSQL enforces a conditional unique constraint on active bookings. Cancelled appointments remain in history and release the slot for rebooking. Slot timestamps are timezone-aware and use the configured Django timezone.
+
+See [API usage and permissions](docs/api.md) for staff booking and queue requests.
 
 ## Demo data
 
@@ -76,4 +82,10 @@ Demo accounts all use the temporary development password `ClinicDemo2026!`:
 - Doctors: `dr.rahman@clinicflow.demo`, `dr.hossain@clinicflow.demo`, `dr.sultana@clinicflow.demo`
 - Receptionists: `reception.dhanmondi@clinicflow.demo`, `reception.gulshan@clinicflow.demo`
 - Patients: `patient01@clinicflow.demo` through `patient05@clinicflow.demo`
-- Administrator: use the existing administrator account; the seed command does not create or change it.
+- Administrator: `admin@clinicflow.demo`
+
+This is a **development-only** password and account set. The seed command creates this separate demo admin if absent; it leaves the pre-existing administrator unchanged. Never use these credentials outside local assessment development.
+
+## Data model
+
+See the [entity relationship diagram](docs/erd.md).
