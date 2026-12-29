@@ -66,3 +66,14 @@ All appointment endpoints require an authenticated account. Patient accounts nee
 | `POST` | `/api/appointments/{id}/cancel/` | Cancel a booked appointment. |
 
 Booking locks the slot row in a transaction and PostgreSQL enforces a conditional unique constraint on active bookings. Cancelled appointments remain in history and release the slot for rebooking. Slot timestamps are timezone-aware and use the configured Django timezone.
+
+## Demo data
+
+With PostgreSQL running and the backend virtual environment active, run `python manage.py seed_demo` from `backend/`. The command is idempotent: it creates the three demo branches, staff, patients, schedules and future available slots if missing. It does not alter existing accounts, bookings, or the administrator account.
+
+Demo accounts all use the temporary development password `ClinicDemo2026!`:
+
+- Doctors: `dr.rahman@clinicflow.demo`, `dr.hossain@clinicflow.demo`, `dr.sultana@clinicflow.demo`
+- Receptionists: `reception.dhanmondi@clinicflow.demo`, `reception.gulshan@clinicflow.demo`
+- Patients: `patient01@clinicflow.demo` through `patient05@clinicflow.demo`
+- Administrator: use the existing administrator account; the seed command does not create or change it.
