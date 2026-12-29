@@ -15,6 +15,13 @@ class Command(BaseCommand):
     help = "Create idempotent fictional ClinicFlow demo accounts, branches, schedules and available slots."
 
     def handle(self, *args, **options):
+        admin, created = User.objects.get_or_create(
+            email="admin@clinicflow.demo",
+            defaults={"first_name": "Demo Administrator", "role": User.Role.ADMIN, "is_staff": True},
+        )
+        if created:
+            admin.set_password(PASSWORD)
+            admin.save(update_fields=["password"])
         branches_data = [
             ("ClinicFlow Dhanmondi", "DEMO-DHA", "House 12, Road 5, Dhanmondi, Dhaka"),
             ("ClinicFlow Gulshan", "DEMO-GUL", "Plot 8, Road 45, Gulshan, Dhaka"),
