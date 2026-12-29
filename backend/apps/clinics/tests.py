@@ -44,6 +44,30 @@ class AppointmentApiTests(APITestCase):
         self.assertEqual(second.status_code, 201, second.data)
         self.assertEqual(Appointment.objects.filter(slot=self.slot, status=Appointment.Status.BOOKED).count(), 1)
 
+    def test_cancellation_before_check_in_succeeds(self):
+        appointment = self.queue_fixture()[0]
+        response = self.client.post(f"/api/appointments/{appointment.pk}/cancel/")
+        self.assertEqual(response.status_code, 200, response.data)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.Status.CANCELLED)
+
+    def test_cancellation_after_check_in_is_rejected_without_changing_queue(self):
+        appointment = self.queue_fixture()[0]
+        checked_in = self.client.post(f"/api/appointments/{appointment.pk}/check_in/")
+        self.assertEqual(checked_in.status_code, 201, checked_in.data)
+        queue_entry = QueueEntry.objects.get(appointment=appointment)
+        queue_entry.status = QueueEntry.Status.CALLED
+        queue_entry.save(update_fields=["status", "updated_at"])
+
+        response = self.client.post(f"/api/appointments/{appointment.pk}/cancel/")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("already checked in", response.data["detail"])
+        appointment.refresh_from_db()
+        queue_entry.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.Status.BOOKED)
+        self.assertEqual(queue_entry.status, QueueEntry.Status.CALLED)
+
     def test_patient_cannot_view_or_cancel_another_patients_appointment(self):
         appointment = Appointment.objects.create(patient=self.other_patient, slot=self.slot)
         response = self.client.get("/api/appointments/")
