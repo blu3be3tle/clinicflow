@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
-from .models import Appointment, AppointmentSlot, Branch, Doctor, Patient
+from .models import Appointment, AppointmentSlot, Branch, Doctor, Patient, QueueEntry, StaffBranchAssignment
 
 
 class AppointmentApiTests(APITestCase):
@@ -51,3 +51,30 @@ class AppointmentApiTests(APITestCase):
         self.assertEqual(len(response.data), 0)
         cancel = self.client.post(f"/api/appointments/{appointment.pk}/cancel/")
         self.assertEqual(cancel.status_code, 404)
+
+    def queue_fixture(self, count=1):
+        receptionist = User.objects.create_user(email="reception@example.com", password="test-pass", role=User.Role.RECEPTIONIST)
+        StaffBranchAssignment.objects.create(user=receptionist, branch=self.branch)
+        self.client.force_authenticate(receptionist)
+        appointments = []
+        for i in range(count):
+            slot = AppointmentSlot.objects.create(doctor=self.doctor, branch=self.branch, start_at=self.slot.start_at + timedelta(minutes=30 * (i + 1)), end_at=self.slot.end_at + timedelta(minutes=30 * (i + 1)))
+            appointments.append(Appointment.objects.create(patient=self.patient, slot=slot))
+        return appointments
+
+    def test_check_in_assigns_serial_and_rejects_duplicate(self):
+        appointment = self.queue_fixture()[0]
+        url = f"/api/appointments/{appointment.pk}/check_in/"
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["serial_number"], 1)
+        self.assertEqual(self.client.post(url).status_code, 409)
+
+    def test_serials_are_sequential_and_call_next_selects_first(self):
+        appointments = self.queue_fixture(2)
+        entries = [self.client.post(f"/api/appointments/{a.pk}/check_in/").data for a in appointments]
+        self.assertEqual([e["serial_number"] for e in entries], [1, 2])
+        response = self.client.post("/api/queues/call_next/", {"doctor": self.doctor.pk, "branch": self.branch.pk, "date": appointments[0].slot.start_at.date().isoformat()}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["id"], entries[0]["id"])
+        self.assertEqual(response.data["status"], QueueEntry.Status.CALLED)
