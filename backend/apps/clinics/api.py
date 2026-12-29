@@ -55,11 +55,18 @@ class AppointmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewset
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        appointment = self.get_object()
-        if appointment.status != Appointment.Status.BOOKED:
-            return Response({"detail": "Only booked appointments can be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
-        appointment.status = Appointment.Status.CANCELLED
-        appointment.save(update_fields=["status", "updated_at"])
+        self.get_object()  # Preserve role-scoped object permissions before locking the base row.
+        with transaction.atomic():
+            appointment = get_object_or_404(Appointment.objects.select_for_update(), pk=pk)
+            if appointment.status != Appointment.Status.BOOKED:
+                return Response({"detail": "Only booked appointments can be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+            if QueueEntry.objects.filter(appointment=appointment).exists():
+                return Response(
+                    {"detail": "This appointment cannot be cancelled because the patient has already checked in."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            appointment.status = Appointment.Status.CANCELLED
+            appointment.save(update_fields=["status", "updated_at"])
         return Response(self.get_serializer(appointment).data)
 
     @action(detail=True, methods=["post"])
@@ -73,6 +80,8 @@ class AppointmentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewset
         try:
             with transaction.atomic():
                 appointment = Appointment.objects.select_for_update().select_related("slot").get(pk=appointment.pk)
+                if appointment.status != Appointment.Status.BOOKED:
+                    return Response({"detail": "Appointment was cancelled before check-in."}, status=status.HTTP_409_CONFLICT)
                 if hasattr(appointment, "queue_entry"):
                     return Response({"detail": "Appointment is already checked in."}, status=status.HTTP_409_CONFLICT)
                 slot = appointment.slot
