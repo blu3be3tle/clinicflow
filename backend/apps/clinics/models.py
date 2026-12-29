@@ -114,3 +114,38 @@ class DoctorSchedule(TimestampedModel):
             f"{self.doctor} - {self.branch} - "
             f"{self.get_weekday_display()}"
         )
+
+
+class AppointmentSlot(TimestampedModel):
+    doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="appointment_slots")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="appointment_slots")
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
+    is_available = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["start_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(end_at__gt=F("start_at")), name="appointment_slot_end_after_start"),
+            models.UniqueConstraint(fields=["doctor", "branch", "start_at"], name="unique_doctor_branch_slot_start"),
+        ]
+
+    def __str__(self):
+        return f"{self.doctor} at {self.start_at}"
+
+
+class Appointment(TimestampedModel):
+    class Status(models.TextChoices):
+        BOOKED = "BOOKED", "Booked"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="appointments")
+    slot = models.ForeignKey(AppointmentSlot, on_delete=models.PROTECT, related_name="appointments")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.BOOKED)
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["slot"], condition=Q(status="BOOKED"), name="unique_active_appointment_per_slot"),
+        ]
