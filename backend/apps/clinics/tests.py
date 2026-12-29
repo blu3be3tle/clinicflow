@@ -78,3 +78,29 @@ class AppointmentApiTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["id"], entries[0]["id"])
         self.assertEqual(response.data["status"], QueueEntry.Status.CALLED)
+
+    def test_patient_booking_ignores_submitted_patient_identifier(self):
+        response = self.client.post("/api/appointments/", {"slot": self.slot.pk, "patient": self.other_patient.pk}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Appointment.objects.get().patient, self.patient)
+
+    def test_receptionist_can_book_only_at_assigned_branch(self):
+        receptionist = User.objects.create_user(email="assigned-rec@example.com", password="pass", role=User.Role.RECEPTIONIST)
+        StaffBranchAssignment.objects.create(user=receptionist, branch=self.branch)
+        self.client.force_authenticate(receptionist)
+        good = self.client.post("/api/appointments/", {"slot": self.slot.pk, "patient": self.patient.pk, "branch": self.branch.pk}, format="json")
+        self.assertEqual(good.status_code, 201, good.data)
+        other_branch = Branch.objects.create(name="Other", code="OTH", address="Elsewhere")
+        other_slot = AppointmentSlot.objects.create(doctor=self.doctor, branch=other_branch, start_at=self.slot.start_at + timedelta(days=1), end_at=self.slot.end_at + timedelta(days=1))
+        denied = self.client.post("/api/appointments/", {"slot": other_slot.pk, "patient": self.patient.pk, "branch": other_branch.pk}, format="json")
+        self.assertEqual(denied.status_code, 403)
+
+    def test_admin_can_book_for_another_patient_and_doctor_cannot_book(self):
+        admin = User.objects.create_user(email="admin-booking@example.com", password="pass", role=User.Role.ADMIN)
+        self.client.force_authenticate(admin)
+        response = self.client.post("/api/appointments/", {"slot": self.slot.pk, "patient": self.other_patient.pk, "branch": self.branch.pk}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Appointment.objects.get().patient, self.other_patient)
+        self.client.force_authenticate(self.doctor_user)
+        denied = self.client.post("/api/appointments/", {"slot": self.slot.pk}, format="json")
+        self.assertEqual(denied.status_code, 403)
