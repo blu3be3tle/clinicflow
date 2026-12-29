@@ -149,3 +149,41 @@ class Appointment(TimestampedModel):
         constraints = [
             models.UniqueConstraint(fields=["slot"], condition=Q(status="BOOKED"), name="unique_active_appointment_per_slot"),
         ]
+
+
+class StaffBranchAssignment(TimestampedModel):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="branch_assignments")
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="staff_assignments")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "branch"], name="unique_staff_branch_assignment")]
+
+
+class QueueCounter(models.Model):
+    doctor = models.ForeignKey(Doctor, on_delete=models.CASCADE)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE)
+    queue_date = models.DateField()
+    next_serial = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["doctor", "branch", "queue_date"], name="unique_queue_counter_scope")]
+
+
+class QueueEntry(TimestampedModel):
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        CALLED = "CALLED", "Called"
+        IN_CONSULTATION = "IN_CONSULTATION", "In consultation"
+        COMPLETED = "COMPLETED", "Completed"
+        SKIPPED = "SKIPPED", "Skipped"
+
+    appointment = models.OneToOneField(Appointment, on_delete=models.PROTECT, related_name="queue_entry")
+    doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="queue_entries")
+    branch = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="queue_entries")
+    queue_date = models.DateField()
+    serial_number = models.PositiveIntegerField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.WAITING)
+
+    class Meta:
+        ordering = ["serial_number"]
+        constraints = [models.UniqueConstraint(fields=["doctor", "branch", "queue_date", "serial_number"], name="unique_queue_serial_per_scope")]
